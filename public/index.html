@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Gym Admin Console</title>
+  <style>
+    *,*::before,*::after { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: #f6f7f9; color: #1a1d23;
+    }
+    button { cursor: pointer; font: inherit; }
+    input, select, textarea {
+      font: inherit; padding: 6px 10px; border: 1px solid #ccd3dd; border-radius: 6px;
+      background: #fff; width: 100%;
+    }
+    input:focus, select:focus, textarea:focus { outline: 2px solid #4b7bec; outline-offset: -1px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #eef0f4; text-align: left; }
+    th { background: #f6f7f9; font-weight: 600; color: #5a6270; }
+    .btn {
+      background: #4b7bec; color: #fff; border: none; padding: 7px 14px;
+      border-radius: 6px; font-weight: 500;
+    }
+    .btn:hover { background: #3f6ed6; }
+    .btn.secondary { background: #e8ebf0; color: #2c3340; }
+    .btn.secondary:hover { background: #d8dde4; }
+    .btn.danger { background: #eb4d5c; }
+    .btn.danger:hover { background: #d2455b; }
+    .btn.tiny { padding: 4px 8px; font-size: 12px; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 10px;
+      font-size: 12px; font-weight: 500; background: #e8ebf0; color: #4a5566;
+    }
+    .badge.ok { background: #d8f5d0; color: #2d7a1a; }
+    .badge.warn { background: #fff1c7; color: #866900; }
+    .badge.err { background: #ffd6db; color: #a01430; }
+    .row { display: flex; gap: 12px; align-items: center; }
+    .grid { display: grid; gap: 10px; }
+    .grid.cols-2 { grid-template-columns: 1fr 1fr; }
+    .card {
+      background: #fff; border: 1px solid #e5e8ee; border-radius: 8px;
+      padding: 16px; margin-bottom: 16px;
+    }
+    .card h3 { margin: 0 0 10px; font-size: 15px; color: #3a4352; }
+    .hide { display: none !important; }
+    /* login screen */
+    #login-screen {
+      min-height: 100vh; display: grid; place-items: center; padding: 20px;
+    }
+    #login-screen .card { width: 360px; max-width: 100%; }
+    /* app shell */
+    #app-shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+    #sidebar { background: #20273a; color: #c1c8d4; padding: 16px 0; }
+    #sidebar h1 { color: #fff; margin: 0 20px 16px; font-size: 15px; letter-spacing: 0.5px; }
+    #sidebar nav a {
+      display: block; padding: 10px 20px; color: #c1c8d4;
+      text-decoration: none; border-left: 3px solid transparent;
+    }
+    #sidebar nav a:hover { background: #2a3248; color: #fff; }
+    #sidebar nav a.active { background: #2a3248; color: #fff; border-left-color: #4b7bec; }
+    #main {
+      padding: 20px 24px; overflow-x: auto;
+    }
+    #topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #e5e8ee;
+    }
+    .me { font-size: 13px; color: #5a6270; margin-right: 12px; }
+    .stat {
+      background: #fff; border: 1px solid #e5e8ee; border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .stat .n { font-size: 28px; font-weight: 600; color: #20273a; }
+    .stat .l { font-size: 12px; color: #5a6270; margin-top: 4px; }
+    #toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 1000;
+    }
+    #toast .t {
+      background: #20273a; color: #fff; padding: 10px 14px;
+      border-radius: 6px; margin-top: 6px; max-width: 340px;
+      box-shadow: 0 4px 12px rgba(0,0,0,.2);
+    }
+    #toast .t.err { background: #eb4d5c; }
+    #toast .t.ok { background: #2d7a1a; }
+    pre { background: #1a1d23; color: #d3d8e0; padding: 12px; border-radius: 6px;
+      overflow-x: auto; font-size: 12px; }
+    .qr-display { text-align: center; padding: 40px 20px; background: #fff;
+      border: 2px dashed #4b7bec; border-radius: 8px; margin: 16px 0; }
+    .qr-display .token { font-family: ui-monospace, monospace; font-size: 22px;
+      letter-spacing: 2px; word-break: break-all; color: #20273a; }
+    .qr-display .ttl { font-size: 13px; color: #eb4d5c; margin-top: 8px; }
+  </style>
+</head>
+<body>
+
+<div id="login-screen">
+  <div class="card">
+    <h3>Gym Admin — 登入</h3>
+    <form onsubmit="event.preventDefault(); login(this);">
+      <div class="grid" style="margin-bottom: 14px;">
+        <label>
+          <div style="font-size:12px; color:#5a6270; margin-bottom: 4px;">Email</div>
+          <input name="email" type="email" value="admin@gym.local" required />
+        </label>
+        <label>
+          <div style="font-size:12px; color:#5a6270; margin-bottom: 4px;">密碼</div>
+          <input name="password" type="password" value="admin123!" required />
+        </label>
+      </div>
+      <button class="btn" type="submit" style="width:100%">登入</button>
+      <div style="margin-top:10px; font-size:12px; color:#5a6270;">預設帳號：admin@gym.local / admin123!</div>
+    </form>
+  </div>
+</div>
+
+<div id="app-shell" class="hide">
+  <aside id="sidebar">
+    <h1>GYM ADMIN</h1>
+    <nav>
+      <a href="#/dashboard" data-page="dashboard">儀表板</a>
+      <a href="#/members" data-page="members">會員</a>
+      <a href="#/plans" data-page="plans">方案</a>
+      <a href="#/memberships" data-page="memberships">會籍</a>
+      <a href="#/classes" data-page="classes">課表</a>
+      <a href="#/bookings" data-page="bookings">預約</a>
+      <a href="#/payments" data-page="payments">支付</a>
+      <a href="#/refunds" data-page="refunds">退費</a>
+      <a href="#/check-ins" data-page="check-ins">簽到</a>
+      <a href="#/reports" data-page="reports">到場率</a>
+    </nav>
+  </aside>
+  <main id="main">
+    <div id="topbar">
+      <div id="page-title">儀表板</div>
+      <div class="row">
+        <span class="me" id="me"></span>
+        <button class="btn secondary" onclick="logout()">登出</button>
+      </div>
+    </div>
+    <div id="page"></div>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ============ API helper ============
+const API = '/api/v1';
+const state = {
+  token: localStorage.getItem('token'),
+  refresh: localStorage.getItem('refresh'),
+  role: localStorage.getItem('role'),
+  userId: localStorage.getItem('userId'),
+};
+function toast(msg, kind = '') {
+  const t = document.createElement('div');
+  t.className = 't ' + kind;
+  t.textContent = msg;
+  document.getElementById('toast').appendChild(t);
+  setTimeout(() => t.remove(), 4000);
+}
+async function api(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+  const res = await fetch(API + path, {
+    ...opts,
+    headers,
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (res.status === 401 && path !== '/auth/login') {
+    logout();
+    throw new Error('未登入或憑證過期');
+  }
+  const text = await res.text();
+  const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
+  if (!res.ok) {
+    const msg = (data && data.message) || res.statusText;
+    toast(typeof msg === 'string' ? msg : JSON.stringify(msg), 'err');
+    throw new Error(msg);
+  }
+  return data;
+}
+async function login(form) {
+  const fd = new FormData(form);
+  try {
+    const r = await api('/auth/login', {
+      method: 'POST',
+      body: { email: fd.get('email'), password: fd.get('password') },
+    });
+    state.token = r.accessToken; state.refresh = r.refreshToken;
+    localStorage.setItem('token', state.token);
+    localStorage.setItem('refresh', state.refresh);
+    // decode JWT payload
+    const payload = JSON.parse(atob(state.token.split('.')[1]));
+    state.role = payload.role; state.userId = payload.sub;
+    localStorage.setItem('role', state.role);
+    localStorage.setItem('userId', state.userId);
+    toast('登入成功', 'ok');
+    showApp();
+  } catch (e) { /* toast shown already */ }
+}
+function logout() {
+  localStorage.clear();
+  state.token = state.refresh = state.role = state.userId = null;
+  document.getElementById('app-shell').classList.add('hide');
+  document.getElementById('login-screen').classList.remove('hide');
+}
+function showApp() {
+  document.getElementById('login-screen').classList.add('hide');
+  document.getElementById('app-shell').classList.remove('hide');
+  document.getElementById('me').textContent = state.role;
+  route();
+}
+
+// ============ Router ============
+const routes = {};
+function route() {
+  const hash = location.hash || '#/dashboard';
+  const page = hash.replace('#/', '');
+  document.querySelectorAll('#sidebar a').forEach(a => {
+    a.classList.toggle('active', a.dataset.page === page);
+  });
+  const fn = routes[page] || routes['dashboard'];
+  fn && fn();
+}
+window.addEventListener('hashchange', route);
+
+function $(html) { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }
+function setPage(title, node) {
+  document.getElementById('page-title').textContent = title;
+  const container = document.getElementById('page');
+  container.innerHTML = '';
+  container.appendChild(typeof node === 'string' ? $(node) : node);
+}
+
+function fmtDate(s) { if (!s) return ''; return new Date(s).toLocaleString('zh-TW', { hour12: false }); }
+function fmtMoney(n) { return 'NT$ ' + Number(n).toLocaleString(); }
+
+// ============ Dashboard ============
+routes['dashboard'] = async () => {
+  setPage('儀表板', '<div class="grid cols-2" id="stats"></div>');
+  try {
+    const [members, plans] = await Promise.all([
+      api('/members?page=1&limit=1'),
+      api('/plans'),
+    ]);
+    const html = `
+      <div class="stat"><div class="n">${members.total}</div><div class="l">會員總數</div></div>
+      <div class="stat"><div class="n">${plans.length}</div><div class="l">啟用方案</div></div>
+    `;
+    document.getElementById('stats').innerHTML = html;
+  } catch {}
+};
+
+// ============ Members ============
+routes['members'] = async () => {
+  setPage('會員', `
+    <div class="card">
+      <h3>新增會員</h3>
+      <form onsubmit="event.preventDefault(); createMember(this);" class="grid cols-2">
+        <label>姓名 <input name="name" required /></label>
+        <label>電話（09xxxxxxxx）<input name="phone" pattern="09\\d{8}" required /></label>
+        <label>Email <input name="email" type="email" /></label>
+        <label>性別
+          <select name="gender">
+            <option value="">-</option><option>M</option><option>F</option><option>OTHER</option>
+          </select>
+        </label>
+        <div style="grid-column: 1 / -1;">
+          <button class="btn" type="submit">建立</button>
+        </div>
+      </form>
+    </div>
+    <div class="card">
+      <h3>會員列表</h3>
+      <div class="row" style="margin-bottom: 10px;">
+        <input id="mq" placeholder="搜尋姓名 / 電話 / 編號" style="max-width:320px" />
+        <button class="btn secondary" onclick="loadMembers()">搜尋</button>
+      </div>
+      <table><thead><tr><th>編號</th><th>姓名</th><th>電話</th><th>Email</th><th>狀態</th><th>建立時間</th></tr></thead>
+        <tbody id="members-tbody"></tbody>
+      </table>
+    </div>
+  `);
+  loadMembers();
+};
+async function loadMembers() {
+  const q = (document.getElementById('mq') || {}).value || '';
+  const res = await api('/members?limit=100' + (q ? '&search=' + encodeURIComponent(q) : ''));
+  document.getElementById('members-tbody').innerHTML = res.items.map(m => `
+    <tr>
+      <td>${m.memberNo}</td>
+      <td>${m.name}</td>
+      <td>${m.phone}</td>
+      <td>${m.email || ''}</td>
+      <td><span class="badge ${m.status === 'ACTIVE' ? 'ok' : 'warn'}">${m.status}</span></td>
+      <td>${fmtDate(m.createdAt)}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" style="color:#8a94a3">（無會員）</td></tr>';
+}
+async function createMember(form) {
+  const fd = new FormData(form);
+  const body = { name: fd.get('name'), phone: fd.get('phone') };
+  if (fd.get('email')) body.email = fd.get('email');
+  if (fd.get('gender')) body.gender = fd.get('gender');
+  try {
+    await api('/members', { method: 'POST', body });
+    toast('已建立', 'ok');
+    form.reset();
+    loadMembers();
+  } catch {}
+}
+
+// ============ Plans ============
+routes['plans'] = async () => {
+  setPage('方案', '<div class="card"><h3>方案列表</h3><div id="plans-list"></div></div>');
+  const plans = await api('/plans');
+  const html = plans.length ? `<table><thead><tr><th>名稱</th><th>類型</th><th>價格</th><th>天數</th><th>次數</th><th>狀態</th></tr></thead><tbody>${
+    plans.map(p => `<tr>
+      <td>${p.name}</td><td>${p.type}</td><td>${fmtMoney(p.price)}</td>
+      <td>${p.durationDays || '-'}</td><td>${p.sessionCount || '-'}</td>
+      <td><span class="badge ${p.isActive ? 'ok' : 'warn'}">${p.isActive ? '啟用' : '停用'}</span></td>
+    </tr>`).join('')
+  }</tbody></table>` : '<div style="color:#8a94a3">（無方案）</div>';
+  document.getElementById('plans-list').innerHTML = html;
+};
+
+// ============ Memberships ============
+routes['memberships'] = async () => {
+  const plans = await api('/plans');
+  const membersList = (await api('/members?limit=100')).items;
+  setPage('會籍', `
+    <div class="card">
+      <h3>開卡</h3>
+      <form onsubmit="event.preventDefault(); createMembership(this);" class="grid cols-2">
+        <label>會員
+          <select name="memberId" required>${membersList.map(m => `<option value="${m.id}">${m.memberNo} ${m.name}</option>`).join('')}</select>
+        </label>
+        <label>方案
+          <select name="planId" required>${plans.map(p => `<option value="${p.id}">${p.name} (${fmtMoney(p.price)})</option>`).join('')}</select>
+        </label>
+        <label>開始日 <input name="startDate" type="datetime-local" required /></label>
+        <label>實收金額 <input name="pricePaid" type="number" step="1" /></label>
+        <div><button class="btn" type="submit">開卡</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <h3>會員的會籍</h3>
+      <label>選擇會員
+        <select id="m-select" onchange="loadMemberMemberships(this.value)">
+          <option value="">-</option>
+          ${membersList.map(m => `<option value="${m.id}">${m.memberNo} ${m.name}</option>`).join('')}
+        </select>
+      </label>
+      <div id="memberships-list" style="margin-top:12px"></div>
+    </div>
+  `);
+};
+async function createMembership(form) {
+  const fd = new FormData(form);
+  const body = {
+    memberId: fd.get('memberId'),
+    planId: fd.get('planId'),
+    startDate: new Date(fd.get('startDate')).toISOString(),
+  };
+  const pp = fd.get('pricePaid'); if (pp) body.pricePaid = Number(pp);
+  try {
+    await api('/memberships', { method: 'POST', body });
+    toast('開卡成功', 'ok');
+  } catch {}
+}
+async function loadMemberMemberships(memberId) {
+  if (!memberId) { document.getElementById('memberships-list').innerHTML = ''; return; }
+  const rows = await api('/members/' + memberId + '/memberships');
+  document.getElementById('memberships-list').innerHTML = rows.length ? `
+    <table><thead><tr><th>方案</th><th>狀態</th><th>開始</th><th>到期</th><th>剩餘次數</th><th>動作</th></tr></thead>
+    <tbody>${rows.map(m => `
+      <tr>
+        <td>${m.plan.name}</td>
+        <td><span class="badge ${m.status==='ACTIVE'?'ok':(m.status==='SUSPENDED'?'warn':'')}">${m.status}</span></td>
+        <td>${m.startDate.slice(0,10)}</td>
+        <td>${m.endDate.slice(0,10)}</td>
+        <td>${m.remainingSessions ?? '-'}/${m.totalSessions ?? '-'}</td>
+        <td>
+          <button class="btn tiny secondary" onclick="suspendMembership('${m.id}')">暫停</button>
+          <button class="btn tiny secondary" onclick="resumeMembership('${m.id}')">恢復</button>
+          <button class="btn tiny" onclick="renewMembership('${m.id}')">續約</button>
+        </td>
+      </tr>`).join('')}
+    </tbody></table>
+  ` : '<div style="color:#8a94a3">（無會籍）</div>';
+}
+async function suspendMembership(id) {
+  const days = parseInt(prompt('暫停幾天？', '14'), 10);
+  if (!days) return;
+  const startDate = new Date().toISOString();
+  const endDate = new Date(Date.now() + days * 86400000).toISOString();
+  try {
+    await api('/memberships/' + id + '/suspend', {
+      method: 'POST',
+      body: { startDate, endDate, reason: 'PERSONAL' },
+    });
+    toast('已暫停', 'ok');
+    document.getElementById('m-select').dispatchEvent(new Event('change'));
+  } catch {}
+}
+async function resumeMembership(id) {
+  try {
+    await api('/memberships/' + id + '/resume', { method: 'POST' });
+    toast('已恢復', 'ok');
+    document.getElementById('m-select').dispatchEvent(new Event('change'));
+  } catch {}
+}
+async function renewMembership(id) {
+  try {
+    await api('/memberships/' + id + '/renew', { method: 'POST', body: {} });
+    toast('已續約', 'ok');
+    document.getElementById('m-select').dispatchEvent(new Event('change'));
+  } catch {}
+}
+
+// ============ Classes ============
+routes['classes'] = async () => {
+  setPage('課表', `
+    <div class="card">
+      <h3>近期課程</h3>
+      <button class="btn secondary" onclick="loadClasses()">重新載入</button>
+      <div id="classes-list" style="margin-top:12px"></div>
+    </div>
+  `);
+  loadClasses();
+};
+async function loadClasses() {
+  const from = new Date(Date.now() - 7 * 86400000).toISOString();
+  const to = new Date(Date.now() + 30 * 86400000).toISOString();
+  const rows = await api(`/classes/instances?from=${from}&to=${to}`);
+  document.getElementById('classes-list').innerHTML = rows.length ? `
+    <table><thead><tr><th>名稱</th><th>類型</th><th>教練</th><th>開始</th><th>結束</th><th>已預約</th><th>候補</th><th>狀態</th></tr></thead>
+    <tbody>${rows.map(c => `
+      <tr>
+        <td>${c.name}</td><td>${c.classType}</td>
+        <td>${c.coach?.name || ''}</td>
+        <td>${fmtDate(c.startTime)}</td><td>${fmtDate(c.endTime)}</td>
+        <td>${c.bookedCount}/${c.capacity}</td>
+        <td>${c.waitlistCount}</td>
+        <td><span class="badge">${c.status}</span></td>
+      </tr>`).join('')}
+    </tbody></table>
+  ` : '<div style="color:#8a94a3">（近期無課程）</div>';
+}
+
+// ============ Bookings ============
+routes['bookings'] = async () => {
+  const members = (await api('/members?limit=100')).items;
+  setPage('預約', `
+    <div class="card">
+      <h3>查看會員預約</h3>
+      <select id="bk-member" onchange="loadBookings(this.value)">
+        <option value="">選擇會員</option>
+        ${members.map(m => `<option value="${m.id}">${m.memberNo} ${m.name}</option>`).join('')}
+      </select>
+      <div id="bookings-list" style="margin-top:12px"></div>
+    </div>
+  `);
+};
+async function loadBookings(memberId) {
+  if (!memberId) { document.getElementById('bookings-list').innerHTML = ''; return; }
+  const rows = await api('/bookings?memberId=' + memberId);
+  document.getElementById('bookings-list').innerHTML = rows.length ? `
+    <table><thead><tr><th>課程</th><th>狀態</th><th>時間</th><th>候補位</th><th>扣次</th><th>動作</th></tr></thead>
+    <tbody>${rows.map(b => `
+      <tr>
+        <td>${b.classInstance.name}</td>
+        <td><span class="badge ${b.status==='CONFIRMED'?'ok':(b.status==='CANCELLED'||b.status==='NO_SHOW'?'err':'warn')}">${b.status}</span></td>
+        <td>${fmtDate(b.classInstance.startTime)}</td>
+        <td>${b.waitlistPosition ?? '-'}</td>
+        <td>${b.sessionDeducted ? '✓' : '-'}</td>
+        <td>${b.status === 'CONFIRMED' || b.status === 'WAITLIST' ?
+          `<button class="btn tiny danger" onclick="cancelBooking('${b.id}')">取消</button>` : ''
+        }</td>
+      </tr>`).join('')}
+    </tbody></table>
+  ` : '<div style="color:#8a94a3">（無預約）</div>';
+}
+async function cancelBooking(id) {
+  if (!confirm('確定取消？')) return;
+  try {
+    await api('/bookings/' + id, { method: 'DELETE', body: {} });
+    toast('已取消', 'ok');
+    document.getElementById('bk-member').dispatchEvent(new Event('change'));
+  } catch {}
+}
+
+// ============ Payments ============
+routes['payments'] = async () => {
+  const members = (await api('/members?limit=100')).items;
+  setPage('支付', `
+    <div class="card">
+      <h3>建立訂單</h3>
+      <form onsubmit="event.preventDefault(); createPayment(this);" class="grid cols-2">
+        <label>會員
+          <select name="memberId" required>${members.map(m => `<option value="${m.id}">${m.memberNo} ${m.name}</option>`).join('')}</select>
+        </label>
+        <label>付款方式
+          <select name="method">
+            <option>CREDIT_CARD</option><option>CASH</option><option>ATM</option><option>LINE_PAY</option>
+          </select>
+        </label>
+        <label>品項描述 <input name="desc" value="月卡" required /></label>
+        <label>金額 <input name="amount" type="number" value="2000" required /></label>
+        <div style="grid-column:1/-1"><button class="btn" type="submit">建立 (PENDING)</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <h3>最新 20 筆</h3>
+      <div id="payments-list">載入中...</div>
+    </div>
+  `);
+};
+async function createPayment(form) {
+  const fd = new FormData(form);
+  try {
+    const r = await api('/payments/checkout', {
+      method: 'POST',
+      body: {
+        memberId: fd.get('memberId'),
+        method: fd.get('method'),
+        items: [{ itemType: 'MEMBERSHIP', description: fd.get('desc'), quantity: 1, unitPrice: Number(fd.get('amount')) }],
+      },
+    });
+    toast('已建立 PENDING 訂單 ' + r.merchantTradeNo, 'ok');
+    if (fd.get('method') === 'CREDIT_CARD') {
+      if (confirm('是否手動標記成功（跳過 ECPay 沙箱）？')) {
+        await api('/payments/' + r.id + '/mark-succeeded', {
+          method: 'POST',
+          body: { externalTxnId: 'MANUAL-' + Date.now() },
+        });
+        toast('已標成功', 'ok');
+      }
+    }
+  } catch {}
+}
+
+// ============ Refunds ============
+routes['refunds'] = async () => {
+  setPage('退費', `
+    <div class="card">
+      <h3>申請退費</h3>
+      <form onsubmit="event.preventDefault(); requestRefund(this);" class="grid cols-2">
+        <label>原付款 ID <input name="paymentId" required placeholder="UUID" /></label>
+        <label>退費金額 <input name="amount" type="number" required /></label>
+        <label style="grid-column:1/-1">原因 <input name="reason" required value="會員要求" /></label>
+        <div><button class="btn" type="submit">申請</button></div>
+      </form>
+    </div>
+    <div class="card"><h3>說明</h3>
+      <div>申請後請到 Prisma Studio 或用 API 查 refund id，呼叫 <code>POST /refunds/:id/approve</code> 完成核可。</div>
+    </div>
+  `);
+};
+async function requestRefund(form) {
+  const fd = new FormData(form);
+  try {
+    const r = await api('/refunds', {
+      method: 'POST',
+      body: {
+        paymentId: fd.get('paymentId'),
+        amount: Number(fd.get('amount')),
+        reason: fd.get('reason'),
+      },
+    });
+    toast('Refund id: ' + r.id, 'ok');
+    if (confirm('立即核可？')) {
+      await api('/refunds/' + r.id + '/approve', { method: 'POST' });
+      toast('退費完成', 'ok');
+    }
+  } catch {}
+}
+
+// ============ Check-ins ============
+routes['check-ins'] = async () => {
+  setPage('簽到', `
+    <div class="card">
+      <h3>產生自己的 QR（15 秒有效）</h3>
+      <button class="btn" onclick="genQr()">產生 QR Token</button>
+      <div id="qr-box"></div>
+    </div>
+    <div class="card">
+      <h3>場端掃描 QR</h3>
+      <form onsubmit="event.preventDefault(); scanQr(this);" class="row">
+        <input name="token" placeholder="貼上 QR token" style="flex:1" />
+        <button class="btn" type="submit">掃描</button>
+      </form>
+      <div id="scan-result"></div>
+    </div>
+  `);
+};
+let qrTtlInterval = null;
+async function genQr() {
+  try {
+    const r = await api('/check-ins/qr-token', { method: 'POST' });
+    const box = document.getElementById('qr-box');
+    box.innerHTML = `
+      <div class="qr-display">
+        <div class="token">${r.token}</div>
+        <div class="ttl" id="qr-ttl">剩餘 ${r.expiresIn} 秒</div>
+      </div>
+    `;
+    clearInterval(qrTtlInterval);
+    let left = r.expiresIn;
+    qrTtlInterval = setInterval(() => {
+      left -= 1;
+      const ttl = document.getElementById('qr-ttl');
+      if (!ttl) { clearInterval(qrTtlInterval); return; }
+      if (left <= 0) {
+        ttl.textContent = '已過期';
+        clearInterval(qrTtlInterval);
+      } else {
+        ttl.textContent = '剩餘 ' + left + ' 秒';
+      }
+    }, 1000);
+  } catch {}
+}
+async function scanQr(form) {
+  const fd = new FormData(form);
+  try {
+    const r = await api('/check-ins/scan', {
+      method: 'POST',
+      body: { token: fd.get('token'), deviceId: 'admin-console' },
+    });
+    document.getElementById('scan-result').innerHTML = `<pre>${JSON.stringify(r, null, 2)}</pre>`;
+    toast('簽到成功', 'ok');
+  } catch {}
+}
+
+// ============ Reports ============
+routes['reports'] = async () => {
+  const now = new Date();
+  const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+  const to = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59).toISOString();
+  setPage('到場率', `
+    <div class="card">
+      <h3>本月到場率</h3>
+      <div id="report-list">載入中...</div>
+    </div>
+  `);
+  try {
+    const r = await api(`/attendance/reports?from=${from}&to=${to}`);
+    document.getElementById('report-list').innerHTML = `
+      <div style="color:#5a6270; font-size:13px; margin-bottom:10px;">
+        期間 ${r.from.slice(0,10)} ~ ${r.to.slice(0,10)}，總預約 ${r.totalBookings}
+      </div>
+      <table><thead><tr><th>會員</th><th>預定</th><th>出席</th><th>未到</th><th>取消</th><th>到場率</th></tr></thead>
+      <tbody>${r.members.map(m => `
+        <tr>
+          <td>${m.memberNo} ${m.memberName}</td>
+          <td>${m.scheduled}</td><td>${m.attended}</td>
+          <td>${m.noShow}</td><td>${m.cancelled}</td>
+          <td>${(m.attendanceRate * 100).toFixed(0)}%</td>
+        </tr>`).join('') || '<tr><td colspan="6" style="color:#8a94a3">（無資料）</td></tr>'}
+      </tbody></table>
+    `;
+  } catch {}
+};
+
+// ============ Boot ============
+if (state.token) showApp();
+</script>
+</body>
+</html>

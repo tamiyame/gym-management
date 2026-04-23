@@ -1,0 +1,503 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ ENUMS ============
+
+enum UserRole {
+  ADMIN
+  COACH
+  STAFF
+  MEMBER
+}
+
+enum MemberStatus {
+  ACTIVE
+  INACTIVE
+  BLACKLISTED
+}
+
+enum PlanType {
+  TIME_BASED
+  SESSION_BASED
+  PT_PACKAGE
+  GROUP_PACKAGE
+}
+
+enum MembershipStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+  CANCELLED
+}
+
+enum SuspensionReason {
+  INJURY
+  TRAVEL
+  MEDICAL
+  PERSONAL
+  OTHER
+}
+
+enum ClassType {
+  ONE_ON_ONE
+  SMALL_GROUP
+  LARGE_GROUP
+}
+
+enum ClassInstanceStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum BookingStatus {
+  CONFIRMED
+  WAITLIST
+  CANCELLED
+  NO_SHOW
+  ATTENDED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+  PARTIAL_REFUND
+}
+
+enum PaymentMethod {
+  CREDIT_CARD
+  ATM
+  LINE_PAY
+  CASH
+  BANK_TRANSFER
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+  FAILED
+}
+
+enum InvoiceStatus {
+  PENDING
+  ISSUED
+  VOIDED
+  ALLOWANCE
+}
+
+enum InvoiceCarrierType {
+  MEMBER
+  MOBILE
+  CITIZEN
+  DONATE
+  PAPER
+}
+
+enum RefundStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+enum CheckInMethod {
+  QR
+  NFC_CARD
+  MANUAL
+  FACE
+}
+
+enum CommissionStatus {
+  PENDING
+  APPROVED
+  PAID
+}
+
+// ============ MODELS ============
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole
+  isActive     Boolean  @default(true) @map("is_active")
+  member       Member?
+  coach        Coach?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  approvedSuspensions MembershipSuspension[] @relation("ApprovedBy")
+  approvedRefunds     Refund[]               @relation("ApprovedBy")
+
+  @@map("users")
+}
+
+model Member {
+  id               String       @id @default(uuid()) @db.Uuid
+  userId           String?      @unique @map("user_id") @db.Uuid
+  memberNo         String       @unique @map("member_no")
+  name             String
+  phone            String       @unique
+  email            String?
+  dob              DateTime?
+  gender           String?
+  emergencyContact Json?        @map("emergency_contact")
+  healthProfile    Json?        @map("health_profile")
+  status           MemberStatus @default(ACTIVE)
+  notes            String?
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  user          User?          @relation(fields: [userId], references: [id])
+  memberships   Membership[]
+  bookings      Booking[]
+  payments      Payment[]
+  checkIns      CheckIn[]
+  subscriptions Subscription[]
+
+  @@index([phone])
+  @@index([status])
+  @@map("members")
+}
+
+model Coach {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @unique @map("user_id") @db.Uuid
+  name               String
+  specialties        String[]
+  bio                String?
+  googleRefreshToken String?  @map("google_refresh_token")
+  isActive           Boolean  @default(true) @map("is_active")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  user            User               @relation(fields: [userId], references: [id])
+  classInstances  ClassInstance[]
+  commissionRules CommissionRule[]
+  commissions     CommissionRecord[]
+
+  @@map("coaches")
+}
+
+model Plan {
+  id                   String      @id @default(uuid()) @db.Uuid
+  name                 String
+  type                 PlanType
+  price                Decimal     @db.Decimal(10, 2)
+  durationDays         Int?        @map("duration_days")
+  sessionCount         Int?        @map("session_count")
+  allowedClassTypes    ClassType[] @map("allowed_class_types")
+  minAdvanceHours      Int?        @map("min_advance_hours")
+  cancelDeadlineHours  Int         @default(24) @map("cancel_deadline_hours")
+  maxSuspendDaysYearly Int         @default(30) @map("max_suspend_days_yearly")
+  isActive             Boolean     @default(true) @map("is_active")
+  description          String?
+  createdAt            DateTime    @default(now()) @map("created_at")
+  updatedAt            DateTime    @updatedAt @map("updated_at")
+
+  memberships   Membership[]
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model Membership {
+  id                String           @id @default(uuid()) @db.Uuid
+  memberId          String           @map("member_id") @db.Uuid
+  planId            String           @map("plan_id") @db.Uuid
+  startDate         DateTime         @map("start_date") @db.Date
+  endDate           DateTime         @map("end_date") @db.Date
+  originalEndDate   DateTime         @map("original_end_date") @db.Date
+  remainingSessions Int?             @map("remaining_sessions")
+  totalSessions     Int?             @map("total_sessions")
+  status            MembershipStatus @default(PENDING)
+  autoRenew         Boolean          @default(false) @map("auto_renew")
+  pricePaid         Decimal          @db.Decimal(10, 2) @map("price_paid")
+  notes             String?
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  member       Member                 @relation(fields: [memberId], references: [id])
+  plan         Plan                   @relation(fields: [planId], references: [id])
+  suspensions  MembershipSuspension[]
+  bookings     Booking[]
+  subscription Subscription?
+  paymentItems PaymentItem[]
+
+  @@index([memberId, status])
+  @@index([endDate])
+  @@map("memberships")
+}
+
+model MembershipSuspension {
+  id             String           @id @default(uuid()) @db.Uuid
+  membershipId   String           @map("membership_id") @db.Uuid
+  startDate      DateTime         @map("start_date") @db.Date
+  endDate        DateTime?        @map("end_date") @db.Date
+  reason         SuspensionReason
+  reasonDetail   String?          @map("reason_detail")
+  daysExtended   Int?             @map("days_extended")
+  medicalCertUrl String?          @map("medical_cert_url")
+  approvedById   String?          @map("approved_by_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  membership Membership @relation(fields: [membershipId], references: [id])
+  approvedBy User?      @relation("ApprovedBy", fields: [approvedById], references: [id])
+
+  @@index([membershipId])
+  @@index([startDate, endDate])
+  @@map("membership_suspensions")
+}
+
+model ClassTemplate {
+  id                String     @id @default(uuid()) @db.Uuid
+  name              String
+  classType         ClassType  @map("class_type")
+  defaultCapacity   Int        @map("default_capacity")
+  durationMinutes   Int        @map("duration_minutes")
+  defaultPrice      Decimal?   @db.Decimal(10, 2) @map("default_price")
+  requiredPlanTypes PlanType[] @map("required_plan_types")
+  description       String?
+  isActive          Boolean    @default(true) @map("is_active")
+  createdAt         DateTime   @default(now()) @map("created_at")
+
+  instances ClassInstance[]
+
+  @@map("class_templates")
+}
+
+model ClassInstance {
+  id            String              @id @default(uuid()) @db.Uuid
+  templateId    String?             @map("template_id") @db.Uuid
+  coachId       String              @map("coach_id") @db.Uuid
+  name          String
+  classType     ClassType           @map("class_type")
+  startTime     DateTime            @map("start_time") @db.Timestamptz
+  endTime       DateTime            @map("end_time") @db.Timestamptz
+  capacity      Int
+  bookedCount   Int                 @default(0) @map("booked_count")
+  waitlistCount Int                 @default(0) @map("waitlist_count")
+  status        ClassInstanceStatus @default(SCHEDULED)
+  googleEventId String?             @map("google_event_id")
+  cancelReason  String?             @map("cancel_reason")
+  createdAt     DateTime            @default(now()) @map("created_at")
+
+  template    ClassTemplate?     @relation(fields: [templateId], references: [id])
+  coach       Coach              @relation(fields: [coachId], references: [id])
+  bookings    Booking[]
+  commissions CommissionRecord[]
+
+  @@index([coachId, startTime])
+  @@index([startTime, status])
+  @@map("class_instances")
+}
+
+model Booking {
+  id               String        @id @default(uuid()) @db.Uuid
+  memberId         String        @map("member_id") @db.Uuid
+  classInstanceId  String        @map("class_instance_id") @db.Uuid
+  membershipId     String?       @map("membership_id") @db.Uuid
+  status           BookingStatus @default(CONFIRMED)
+  waitlistPosition Int?          @map("waitlist_position")
+  bookedAt         DateTime      @default(now()) @map("booked_at")
+  cancelledAt      DateTime?     @map("cancelled_at")
+  cancelReason     String?       @map("cancel_reason")
+  sessionDeducted  Boolean       @default(false) @map("session_deducted")
+  googleEventId    String?       @map("google_event_id")
+
+  member        Member        @relation(fields: [memberId], references: [id])
+  classInstance ClassInstance @relation(fields: [classInstanceId], references: [id])
+  membership    Membership?   @relation(fields: [membershipId], references: [id])
+  checkIn       CheckIn?
+
+  @@index([memberId, status])
+  @@index([classInstanceId, status])
+  @@index([classInstanceId, waitlistPosition])
+  @@map("bookings")
+}
+
+model Payment {
+  id              String        @id @default(uuid()) @db.Uuid
+  memberId        String        @map("member_id") @db.Uuid
+  amount          Decimal       @db.Decimal(10, 2)
+  currency        String        @default("TWD") @db.Char(3)
+  method          PaymentMethod
+  status          PaymentStatus @default(PENDING)
+  merchantTradeNo String        @unique @map("merchant_trade_no")
+  externalTxnId   String?       @map("external_txn_id")
+  rawRequest      Json?         @map("raw_request")
+  rawResponse     Json?         @map("raw_response")
+  idempotencyKey  String?       @unique @map("idempotency_key")
+  paidAt          DateTime?     @map("paid_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  member  Member        @relation(fields: [memberId], references: [id])
+  items   PaymentItem[]
+  invoice Invoice?
+  refunds Refund[]
+
+  @@index([memberId, status])
+  @@index([createdAt])
+  @@map("payments")
+}
+
+model PaymentItem {
+  id           String  @id @default(uuid()) @db.Uuid
+  paymentId    String  @map("payment_id") @db.Uuid
+  itemType     String  @map("item_type")
+  referenceId  String? @map("reference_id") @db.Uuid
+  description  String
+  quantity     Int     @default(1)
+  unitPrice    Decimal @db.Decimal(10, 2) @map("unit_price")
+  membershipId String? @map("membership_id") @db.Uuid
+
+  payment    Payment     @relation(fields: [paymentId], references: [id])
+  membership Membership? @relation(fields: [membershipId], references: [id])
+
+  @@map("payment_items")
+}
+
+model Subscription {
+  id               String             @id @default(uuid()) @db.Uuid
+  memberId         String             @map("member_id") @db.Uuid
+  membershipId     String             @unique @map("membership_id") @db.Uuid
+  planId           String             @map("plan_id") @db.Uuid
+  ecpayCreditToken String?            @map("ecpay_credit_token")
+  nextChargeDate   DateTime           @map("next_charge_date") @db.Date
+  lastChargedAt    DateTime?          @map("last_charged_at")
+  status           SubscriptionStatus @default(ACTIVE)
+  failedAttempts   Int                @default(0) @map("failed_attempts")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  member     Member     @relation(fields: [memberId], references: [id])
+  membership Membership @relation(fields: [membershipId], references: [id])
+  plan       Plan       @relation(fields: [planId], references: [id])
+
+  @@index([status, nextChargeDate])
+  @@map("subscriptions")
+}
+
+model Invoice {
+  id              String             @id @default(uuid()) @db.Uuid
+  paymentId       String             @unique @map("payment_id") @db.Uuid
+  invoiceNumber   String?            @unique @map("invoice_number")
+  randomCode      String?            @map("random_code") @db.Char(4)
+  issuedAt        DateTime?          @map("issued_at")
+  buyerIdentifier String?            @map("buyer_identifier")
+  buyerName       String?            @map("buyer_name")
+  carrierType     InvoiceCarrierType @map("carrier_type")
+  carrierId       String?            @map("carrier_id")
+  donateNpoBan    String?            @map("donate_npo_ban")
+  salesAmount     Decimal            @db.Decimal(10, 2) @map("sales_amount")
+  taxAmount       Decimal            @db.Decimal(10, 2) @map("tax_amount")
+  totalAmount     Decimal            @db.Decimal(10, 2) @map("total_amount")
+  status          InvoiceStatus      @default(PENDING)
+  ecpayInvoiceId  String?            @map("ecpay_invoice_id")
+  rawResponse     Json?              @map("raw_response")
+  createdAt       DateTime           @default(now()) @map("created_at")
+
+  payment    Payment  @relation(fields: [paymentId], references: [id])
+  allowances Refund[]
+
+  @@map("invoices")
+}
+
+model Refund {
+  id                  String       @id @default(uuid()) @db.Uuid
+  paymentId           String       @map("payment_id") @db.Uuid
+  amount              Decimal      @db.Decimal(10, 2)
+  reason              String
+  reasonDetail        String?      @map("reason_detail")
+  status              RefundStatus @default(PENDING)
+  invoiceAllowanceRef String?      @map("invoice_allowance_ref") @db.Uuid
+  refundedAt          DateTime?    @map("refunded_at")
+  approvedById        String?      @map("approved_by_id") @db.Uuid
+  rawResponse         Json?        @map("raw_response")
+  createdAt           DateTime     @default(now()) @map("created_at")
+
+  payment          Payment  @relation(fields: [paymentId], references: [id])
+  invoiceAllowance Invoice? @relation(fields: [invoiceAllowanceRef], references: [id])
+  approvedBy       User?    @relation("ApprovedBy", fields: [approvedById], references: [id])
+
+  @@map("refunds")
+}
+
+model CommissionRule {
+  id            String    @id @default(uuid()) @db.Uuid
+  coachId       String    @map("coach_id") @db.Uuid
+  classType     ClassType @map("class_type")
+  ruleType      String    @map("rule_type")
+  value         Decimal   @db.Decimal(10, 2)
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  effectiveTo   DateTime? @map("effective_to") @db.Date
+
+  coach Coach @relation(fields: [coachId], references: [id])
+
+  @@index([coachId, effectiveFrom])
+  @@map("commission_rules")
+}
+
+model CommissionRecord {
+  id                String           @id @default(uuid()) @db.Uuid
+  coachId           String           @map("coach_id") @db.Uuid
+  classInstanceId   String           @map("class_instance_id") @db.Uuid
+  bookingId         String?          @map("booking_id") @db.Uuid
+  amount            Decimal          @db.Decimal(10, 2)
+  calculationDetail Json             @map("calculation_detail")
+  period            String
+  status            CommissionStatus @default(PENDING)
+  settledAt         DateTime?        @map("settled_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+
+  coach         Coach         @relation(fields: [coachId], references: [id])
+  classInstance ClassInstance @relation(fields: [classInstanceId], references: [id])
+
+  @@index([coachId, period])
+  @@index([period, status])
+  @@map("commission_records")
+}
+
+model CheckIn {
+  id           String        @id @default(uuid()) @db.Uuid
+  memberId     String        @map("member_id") @db.Uuid
+  bookingId    String?       @unique @map("booking_id") @db.Uuid
+  checkedInAt  DateTime      @default(now()) @map("checked_in_at")
+  checkedOutAt DateTime?     @map("checked_out_at")
+  method       CheckInMethod
+  deviceId     String?       @map("device_id")
+  location     String?
+
+  member  Member   @relation(fields: [memberId], references: [id])
+  booking Booking? @relation(fields: [bookingId], references: [id])
+
+  @@index([memberId, checkedInAt])
+  @@map("check_ins")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id") @db.Uuid
+  diff       Json?
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([entityType, entityId])
+  @@index([userId, createdAt])
+  @@map("audit_logs")
+}
