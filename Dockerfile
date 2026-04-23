@@ -23,17 +23,16 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 RUN apk add --no-cache openssl tini
-RUN corepack enable && corepack prepare pnpm@10.33.1 --activate
 
-COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --prod --frozen-lockfile
-
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=builder /app/node_modules/@prisma/client ./node_modules/@prisma/client
+# Copy the entire node_modules from builder — pnpm keeps packages in
+# node_modules/.pnpm/ with symlinks; cherry-picking .prisma/@prisma/client
+# doesn't work because they live inside the virtual store.
+COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
+COPY package.json pnpm-lock.yaml ./
 COPY prisma ./prisma
 COPY public ./public
 
 EXPOSE 3000
 ENTRYPOINT ["/sbin/tini", "--"]
-CMD ["sh", "-c", "pnpm prisma:deploy && node dist/src/main.js"]
+CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node dist/src/main.js"]

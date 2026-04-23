@@ -72,7 +72,7 @@ services:
       - sh
       - -c
       - >-
-        pnpm prisma:deploy
+        node_modules/.bin/prisma migrate deploy
         && (node dist/prisma/seed.js || echo "seed skipped — run manually with: docker compose exec app node dist/prisma/seed.js")
         && exec node dist/src/main.js
 
